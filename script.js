@@ -231,3 +231,121 @@ if (document.readyState === 'loading') {
 } else {
     animateStats();
 }
+
+// FAQ Accordion Functionality
+function initFAQ() {
+    const faqItems = document.querySelectorAll('.faq-item');
+
+    faqItems.forEach(item => {
+        const question = item.querySelector('.faq-question');
+
+        question.addEventListener('click', function() {
+            // Close other items
+            faqItems.forEach(otherItem => {
+                if (otherItem !== item) {
+                    otherItem.classList.remove('active');
+                }
+            });
+
+            // Toggle current item
+            item.classList.toggle('active');
+        });
+    });
+}
+
+// Initialize FAQ when DOM is ready
+document.addEventListener('DOMContentLoaded', initFAQ);
+
+// Animate numbers on scroll for dashboard
+function initDashboardAnimation() {
+    const dashboardCards = document.querySelectorAll('.dashboard-value');
+
+    const observer = new IntersectionObserver((entries) => {
+        entries.forEach(entry => {
+            if (entry.isIntersecting) {
+                const target = entry.target;
+                const finalValue = target.textContent;
+
+                // Animate the number
+                animateValue(target, finalValue);
+                observer.unobserve(target);
+            }
+        });
+    }, { threshold: 0.5 });
+
+    dashboardCards.forEach(card => observer.observe(card));
+}
+
+function animateValue(element, finalValue) {
+    const isNumber = /\$|%/.test(finalValue);
+
+    if (isNumber) {
+        const numbers = finalValue.replace(/[^\d]/g, '');
+        const startValue = 0;
+        const duration = 1500;
+        const startTime = Date.now();
+
+        function update() {
+            const elapsed = Date.now() - startTime;
+            const progress = Math.min(elapsed / duration, 1);
+            const currentValue = Math.floor(startValue + (numbers - startValue) * progress);
+
+            if (finalValue.includes('$')) {
+                element.textContent = '$' + currentValue.toLocaleString();
+            } else if (finalValue.includes('%')) {
+                element.textContent = currentValue + '%';
+            }
+
+            if (progress < 1) {
+                requestAnimationFrame(update);
+            } else {
+                element.textContent = finalValue;
+            }
+        }
+
+        update();
+    }
+}
+
+// Initialize dashboard animation
+document.addEventListener('DOMContentLoaded', initDashboardAnimation);
+
+// Smooth reveal on scroll for sections
+function initScrollReveal() {
+    const revealElements = document.querySelectorAll(
+        '.mentor-section, .curriculum-section, .dashboard-section, .results-section, .bonus-section, .faq-section, .trust-section'
+    );
+
+    const observer = new IntersectionObserver((entries) => {
+        entries.forEach(entry => {
+            if (entry.isIntersecting) {
+                entry.target.style.opacity = '1';
+                entry.target.style.transform = 'translateY(0)';
+            }
+        });
+    }, { threshold: 0.1 });
+
+    revealElements.forEach(element => {
+        element.style.opacity = '0';
+        element.style.transform = 'translateY(20px)';
+        element.style.transition = 'opacity 0.6s ease, transform 0.6s ease';
+        observer.observe(element);
+    });
+}
+
+// Initialize scroll reveal
+document.addEventListener('DOMContentLoaded', initScrollReveal);
+
+// Add keyboard navigation for FAQ
+document.addEventListener('keydown', function(e) {
+    // Press 'F' to focus on FAQ section
+    if (e.key === 'f' || e.key === 'F') {
+        const faqSection = document.querySelector('.faq-section');
+        if (faqSection) {
+            faqSection.scrollIntoView({
+                behavior: 'smooth',
+                block: 'start'
+            });
+        }
+    }
+});
