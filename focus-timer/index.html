@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pomodoro patch</title>
+<meta name="claude:search" content="A focus timer and pomodoro game set in a tomato garden. You drag a ladybird around a kitchen timer dial to set the length, then a tomato ripens on the vine as the time runs down. Each finished session is picked into a daily crate, and there are twelve tomato varieties to collect. Bright illustrated sky, green hills and a red harvest band.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=Figtree:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:light;--red:#d3291c;--deep:#0f4631;--leaf:#2f8f3e;--sun:#ffcb2e;--ink:#1c2a1f;--show:"Bowlby One","Arial Black",sans-serif}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#fff;color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,p{margin:0}
+h1,h2{font-family:var(--show);font-weight:400;line-height:1.05}
+h2{font-size:clamp(30px,5vw,46px);text-wrap:balance}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;border:0;min-height:44px;border-radius:12px;padding:0 16px;font-weight:800;touch-action:manipulation}
+button:active{transform:translateY(2px)}
+:focus-visible{outline:3px solid var(--sun);outline-offset:3px}
+[hidden]{display:none!important}
+.band{padding:clamp(36px,5vw,68px) max(5vw,16px)}
+.in{max-width:1180px;margin:auto}
+
+/* awning */
+header{position:relative;z-index:6;background:var(--red);color:#fff;padding:8px max(3vw,16px);display:flex;align-items:center;gap:12px;min-height:60px}
+header::after{content:"";position:absolute;left:0;right:0;top:100%;height:22px;background:radial-gradient(circle at 50% 0,var(--red) 21px,transparent 21.7px) 0 0/88px 22px,radial-gradient(circle at 50% 0,#fff 21px,transparent 21.7px) 44px 0/88px 22px;pointer-events:none}
+h1{font-size:clamp(19px,3.4vw,28px);flex:1}
+#tally{display:flex;align-items:center;gap:6px;font-weight:800;font-size:17px;white-space:nowrap}
+#tally svg{width:34px;height:34px;margin-top:-6px}
+#tally.bump{animation:bump .5s}
+#gear{background:#fff;color:var(--red)}
+@keyframes bump{40%{transform:scale(1.35) rotate(-4deg)}}
+
+/* sky */
+#sky{position:relative;height:clamp(390px,56vh,620px);overflow:hidden;background:linear-gradient(var(--s1,#43b0e8),var(--s2,#d6f3ee))}
+#sky>*{position:absolute}
+#orb{width:clamp(70px,11vw,130px);aspect-ratio:1;border-radius:50%;background:#fff1a8;box-shadow:0 0 0 18px #fff1a844,0 0 0 40px #fff1a822;transform:translate(-50%,-50%);transition:left 1s linear,top 1s linear}
+#stars{inset:0;width:100%;height:100%;opacity:0;transition:opacity 1.5s}
+.night #stars{opacity:1}.night #orb{opacity:0}
+.cloud{fill:#fff;opacity:.85;width:clamp(120px,20vw,260px);animation:drift 80s linear infinite alternate}
+.night .cloud{opacity:.12}
+@keyframes drift{to{transform:translateX(14vw)}}
+#hills{left:0;bottom:-1px;width:100%;height:48%}
+.night #hills path:not(:last-child),.night .sprite{filter:brightness(.55) saturate(.8)}
+.sprite{bottom:var(--b);left:var(--x);width:clamp(var(--w1),var(--w),var(--w2));transform:translateX(-50%)}
+.sprite.new{animation:grow 1s cubic-bezier(.3,1.6,.5,1)}
+@keyframes grow{from{transform:translateX(-50%) scale(0)}}
+#sprites{inset:0}#sprites>*{position:absolute}
+
+/* dial */
+#dial{left:50%;top:calc(50% + 14px);width:min(88vw,calc(clamp(390px,56vh,620px) - 62px),500px);aspect-ratio:1;transform:translate(-50%,-50%)}
+#dial>*{position:absolute}
+#vine{left:50%;bottom:74%;width:46%;transform:translateX(-50%);overflow:visible}
+#ring{inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+#ring .grab{pointer-events:stroke;cursor:grab;touch-action:none}
+#bug{pointer-events:auto;cursor:grab;touch-action:none}
+.busy #ring .grab,.busy #bug{cursor:default}
+#ring text{font:800 17px Figtree,sans-serif;text-anchor:middle;dominant-baseline:central;fill:#163a28}
+#fruit{left:20%;top:19%;width:60%;height:auto;aspect-ratio:1;background:none;padding:0;border-radius:50%;transform-origin:50% 12%;transform:scale(var(--g,1));transition:transform 1s linear}
+#fruit:active{transform:scale(var(--g,1))}
+#fruit svg{width:100%;height:100%;display:block;overflow:visible;transform-origin:50% 12%;animation:sway 5s ease-in-out infinite}
+#fruit.poke svg{animation:poke .7s}
+#fruit.ripe svg{animation:hop 1s ease-in-out infinite}
+@keyframes sway{0%,100%{transform:rotate(-2.5deg)}50%{transform:rotate(2.5deg)}}
+@keyframes poke{20%{transform:rotate(13deg)}45%{transform:rotate(-10deg)}70%{transform:rotate(5deg)}}
+@keyframes hop{0%,100%{transform:scale(1)}50%{transform:scale(1.06) rotate(3deg)}}
+.lid{animation:blink 5s infinite;transform-box:fill-box;transform-origin:center}
+@keyframes blink{0%,95%,100%{transform:scaleY(1)}97.5%{transform:scaleY(.1)}}
+.bit{position:absolute;width:14px;height:20px;border-radius:0 100% 0 100%;left:50%;top:50%;pointer-events:none}
+.fly{position:fixed;z-index:20;pointer-events:none}
+
+/* ground */
+#ground{background:var(--deep);color:#fff;padding:14px max(4vw,16px) clamp(30px,4vw,48px)}
+#ground .in{display:grid;gap:26px}
+#mid{min-height:286px;align-content:start;text-align:center;display:grid;gap:12px;justify-items:center}
+#say{font-size:17px;font-weight:600;min-height:26px;text-wrap:balance}
+#clock{display:flex;align-items:center;justify-content:center;gap:clamp(6px,2.4vw,20px)}
+#time{font:400 clamp(66px,13vw,112px)/1 var(--show);display:flex}
+#time i{font-style:normal;width:.74em;text-align:center}#time i.c{width:.36em}
+.rnd{width:48px;height:48px;border-radius:50%;padding:0;background:#2a6b4d;color:#fff;font-size:26px;line-height:1}
+.row{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.chip{background:#1d5c42;color:#fff}.chip[aria-pressed=true]{background:#fff;color:var(--deep)}
+.go{background:var(--sun);color:#33210a;font-size:19px;min-height:56px;padding:0 30px;border-radius:16px;box-shadow:0 5px 0 #c98f05}
+.go:active{box-shadow:0 1px 0 #c98f05;transform:translateY(4px)}
+.quiet{background:none;color:#fff;box-shadow:inset 0 0 0 2px #5c9a7d;min-height:52px}
+#ground label{font-weight:800;display:block;margin-bottom:6px}
+#task{width:100%;min-height:50px;border-radius:12px;border:2px solid #5c9a7d;background:#0a3424;padding:0 14px;color:#fff}
+#task::placeholder{color:#a9cdbb}
+.side{align-self:center}
+.side p{font-size:15px;color:#d3e8dc}
+#odds{display:flex;height:16px;border-radius:8px;overflow:hidden;margin:8px 0 6px}
+#odds i,.week i{display:block}
+#oddst{display:flex;flex-wrap:wrap;gap:2px 14px;font-size:14px;font-weight:600;margin-bottom:8px}
+#oddst span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--k);margin-right:5px}
+@media(min-width:900px){#ground .in{grid-template-columns:1fr minmax(420px,1.5fr) 1fr;gap:36px}#mid{order:1}#luck{order:2}#work{order:0}}
+
+/* harvest */
+#harvest{background:var(--red);color:#fff}
+#harvest .in{display:grid;gap:34px}
+.top{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:12px;margin-bottom:20px}
+.goal{display:flex;align-items:center;gap:8px;font-weight:800}.goal .rnd{background:#a51a10;width:44px;height:44px}
+#crate{background:#5a2f12;border:10px solid #e0a35a;border-bottom:0;border-radius:10px 10px 0 0;padding:20px 16px 0;display:flex;flex-wrap:wrap;gap:6px 10px;justify-content:center;min-height:120px}
+#crate>*{width:clamp(62px,11vw,96px);aspect-ratio:1}
+#crate svg{width:100%;height:100%;overflow:visible}
+#crate .slot{border:3px dashed #b8804a;border-radius:50%;transform:scale(.78)}
+#slat{background:linear-gradient(#e8b06a 0 46%,#8a5222 46% 52%,#e0a35a 52%);color:#4a2408;font:400 clamp(17px,3vw,24px)/1 var(--show);text-align:center;border-radius:0 0 10px 10px;margin-top:-10px;position:relative;display:grid;grid-template-rows:44px 44px;align-items:center;box-shadow:0 10px 0 #a51a10}
+#slat small{font:800 15px Figtree,sans-serif}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:20px 24px}
+.stats b{display:block;white-space:nowrap;font:400 clamp(32px,5vw,48px)/1.1 var(--show)}
+.stats span{font-weight:600}
+.week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;border-bottom:3px solid #fff}
+.week>div{height:150px;display:flex;flex-direction:column-reverse;align-items:center;gap:2px;padding-bottom:4px}
+.week i{flex:0 1 20px;width:20px;border-radius:10px;border:1.5px solid #fff}
+.week b{line-height:1.3}
+.days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;text-align:center;font-weight:600;font-size:14px;padding-top:6px}
+@media(min-width:900px){#nums{display:grid;grid-template-columns:1fr 1.1fr;gap:48px;align-items:end}.stats{grid-template-columns:1fr 1fr}}
+#nums{row-gap:30px}@media(max-width:899px){#nums{display:grid}}
+
+/* packets */
+#packs{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(158px,calc(50% - 6px)),1fr));gap:16px;margin-top:24px}
+.pack{background:var(--p);color:var(--t);border-radius:6px 6px 12px 12px;padding:18px 14px 16px;position:relative;text-align:center}
+.pack::before{content:"";position:absolute;inset:0 0 auto;height:8px;background:repeating-linear-gradient(90deg,#0003 0 6px,transparent 6px 12px);border-radius:6px 6px 0 0}
+.pack svg{width:104px;height:104px;display:block;margin:2px auto 8px;overflow:visible}
+.pack h3{font:400 18px/1.15 var(--show)}
+.pack p{font-size:14px;line-height:1.4;margin-top:6px}
+.pack b{position:absolute;right:10px;top:16px;background:#fff;color:var(--ink);border-radius:20px;padding:1px 9px;font-size:14px}
+.pack.no{background:#e9ede6;color:#46554a}
+#log{list-style:none;margin:18px 0 0;padding:0}
+#log li{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:12px;align-items:center;border-top:1px solid #d5ddd3;padding:8px 0}
+#log svg{width:44px;height:44px}#log b{display:block;overflow-wrap:anywhere}#log small{font-size:14px;color:#4b5c50}
+.plain{background:#e9ede6}
+#logsec{margin-top:52px}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:30;background:var(--ink);color:#fff;border-radius:14px;padding:6px 8px 6px 18px;display:flex;align-items:center;gap:10px;width:max-content;max-width:calc(100vw - 32px);font-weight:600;min-height:52px}
+#toast button{background:var(--sun);color:#33210a}
+dialog{border:0;border-radius:20px;padding:24px;width:min(420px,calc(100vw - 32px));color:var(--ink);background:#fff}
+dialog::backdrop{background:#0a2419b3}
+dialog label{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:56px;font-weight:600;border-bottom:1px solid #dfe5dd}
+dialog input[type=number]{width:84px;min-height:44px;border-radius:10px;border:2px solid #9bac9f;text-align:center;background:#fff}
+dialog input[type=checkbox]{width:26px;height:26px;accent-color:var(--leaf)}
+dialog .go{width:100%;margin-top:20px}
+@media(max-width:480px){header{gap:8px}h1{font-size:17px}#tally{font-size:15px;gap:2px}#tally svg{width:26px;height:26px}#gear{padding:0 10px}.chip{padding:0 11px}#presets{gap:6px}#packs{gap:12px}.pack{padding-inline:10px}.pack h3{font-size:16px}.stats b{font-size:29px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Pomodoro patch</h1>
+  <div id="tally" aria-live="polite"></div>
+  <claude-share></claude-share>
+  <button id="gear">Settings</button>
+</header>
+
+<main>
+<section id="stage" aria-label="Focus timer">
+  <div id="sky">
+    <svg id="stars" viewBox="0 0 1000 400" preserveAspectRatio="xMidYMid slice" aria-hidden="true"></svg>
+    <div id="orb"></div>
+    <svg class="cloud" style="left:3%;top:22%" viewBox="0 -8 200 78" aria-hidden="true"><path d="M20 66a22 22 0 0 1 4-43 34 34 0 0 1 62-8 28 28 0 0 1 44 12 22 22 0 0 1 46 10 16 16 0 0 1 2 29z"/></svg>
+    <svg class="cloud" style="right:16%;top:12%;animation-duration:110s" viewBox="0 0 200 70" aria-hidden="true"><path d="M16 66a18 18 0 0 1 8-34 26 26 0 0 1 48-10 38 38 0 0 1 68 4 22 22 0 0 1 40 14 14 14 0 0 1 0 26z"/></svg>
+    <svg id="hills" viewBox="0 0 1200 300" preserveAspectRatio="none" aria-hidden="true">
+      <path fill="#9fd48a" d="M0 120C160 20 330 40 480 110S820 160 960 70s200-30 240-10v240H0z"/>
+      <path fill="#5fb457" d="M0 170C200 90 330 210 560 190S900 90 1200 170v130H0z"/>
+      <path fill="#2f8f3e" d="M0 240C180 170 420 200 620 240S1000 260 1200 200v100H0z"/>
+      <path fill="#0f4631" d="M0 285C300 262 500 296 760 282s320-14 440 0v18H0z"/>
+    </svg>
+    <div id="sprites" aria-hidden="true"></div>
+    <div id="dial">
+      <svg id="vine" viewBox="0 0 200 330" aria-hidden="true">
+        <path d="M96 -60C120 60 70 150 92 230S100 300 100 330" fill="none" stroke="#1f6b33" stroke-width="9" stroke-linecap="round"/>
+        <g fill="#2f8f3e"><path d="M88 190C40 200 6 170 2 120c40-4 40 16 52 20 16 6 38 20 34 50z"/><path d="M94 236c44 14 84-6 100-52-34-14-44 8-56 12-20 6-42 14-44 40z"/><path d="M96 90C140 96 176 70 184 26c-34-6-40 12-52 16-18 6-36 20-36 48z"/></g>
+        <g fill="none" stroke="#1f6b33" stroke-width="3"><path d="M88 190C70 160 40 140 14 128M94 236c24-30 54-44 90-48M96 90c14-26 44-44 76-56"/></g>
+      </svg>
+      <svg id="ring" viewBox="-230 -230 460 460">
+        <circle r="188" fill="none" stroke="#fff" stroke-width="52"/>
+        <circle r="213" fill="none" stroke="#163a28" stroke-width="12"/>
+        <path id="arc" fill="none" stroke="#ff4a33" stroke-width="12" stroke-linecap="round"/>
+        <g id="ticks"></g>
+        <circle class="grab" r="198" fill="none" stroke="transparent" stroke-width="64"/>
+        <g id="bug" tabindex="0" role="slider" aria-label="Focus minutes" aria-valuemin="1" aria-valuemax="90">
+          <circle cy="-213" r="34" fill="transparent"/>
+          <g transform="translate(0 -213) rotate(90)">
+            <path d="M-12-15-18-26M2-17V-29M12-13 19-24M-12 15-18 26M2 17V29M12 13 19 24" stroke="#1c1512" stroke-width="4" stroke-linecap="round"/>
+            <circle cy="0" cx="-17" r="11" fill="#1c1512"/><path d="M-25-5l-9-8M-25 5l-9 8" stroke="#1c1512" stroke-width="3" stroke-linecap="round"/>
+            <ellipse rx="22" ry="19" fill="#e5301f"/><path d="M-14 -15A22 19 0 0 1 22 0H-20z" fill="#ff5a43"/>
+            <path d="M-18 0H22" stroke="#1c1512" stroke-width="3"/>
+            <g fill="#1c1512"><circle cx="-5" cy="-9" r="4"/><circle cx="10" cy="-8" r="4"/><circle cx="-5" cy="9" r="4"/><circle cx="10" cy="8" r="4"/></g>
+            <g fill="#fff"><circle cx="-22" cy="-5" r="3"/><circle cx="-22" cy="5" r="3"/></g>
+          </g>
+        </g>
+      </svg>
+      <button id="fruit" aria-label="Your tomato"></button>
+    </div>
+  </div>
+
+  <div id="ground"><div class="in">
+    <div id="mid">
+      <p id="say" aria-live="polite"></p>
+      <div id="clock"><button class="rnd" id="less" aria-label="Less time">−</button><div id="time" role="timer"></div><button class="rnd" id="more" aria-label="More time">+</button></div>
+      <div class="row" id="presets"></div>
+      <div class="row" id="acts"></div>
+    </div>
+    <div class="side" id="work">
+      <label for="task">What are you growing this one for?</label>
+      <input id="task" maxlength="80" autocomplete="off" placeholder="Finish chapter two">
+    </div>
+    <div class="side" id="luck">
+      <b>Odds for your next tomato</b>
+      <div id="odds"></div><div id="oddst"></div>
+      <p id="nextup"></p>
+    </div>
+  </div></div>
+</section>
+
+<section class="band" id="harvest"><div class="in">
+  <div>
+    <div class="top"><h2 id="crateh">Today’s crate</h2>
+      <div class="goal"><button class="rnd" id="gless" aria-label="Lower daily goal">−</button><span id="goalt"></span><button class="rnd" id="gmore" aria-label="Raise daily goal">+</button></div></div>
+    <div id="crate"></div>
+    <div id="slat"><span id="slat1"></span><small id="slat2"></small></div>
+  </div>
+  <div id="nums">
+    <div class="stats" id="stats"></div>
+    <div><div class="week" id="week"></div><div class="days" id="days"></div></div>
+  </div>
+</div></section>
+
+<section class="band"><div class="in">
+  <h2 id="packh">Twelve tomatoes to find</h2>
+  <div id="packs"></div>
+  <div id="logsec"><h2>Picked lately</h2><ul id="log"></ul></div>
+</div></section>
+</main>
+
+<div id="toast" role="status" hidden></div>
+<dialog id="set" aria-labelledby="seth"><form method="dialog">
+  <h2 id="seth" style="font-size:28px;margin-bottom:10px">Settings</h2>
+  <label for="cmin">Focus minutes<input id="cmin" type="number" min="1" max="90" inputmode="numeric"></label>
+  <label for="cbrk">Short break minutes<input id="cbrk" type="number" min="1" max="60" inputmode="numeric"></label>
+  <label for="clong">Long break, after every fourth<input id="clong" type="number" min="1" max="90" inputmode="numeric"></label>
+  <label for="cgoal">Tomatoes per day<input id="cgoal" type="number" min="1" max="20" inputmode="numeric"></label>
+  <label for="csound">Ring when time is up<input id="csound" type="checkbox"></label>
+  <label for="ctick">Soft ticking<input id="ctick" type="checkbox"></label>
+  <label for="cauto">Start breaks by themselves<input id="cauto" type="checkbox"></label>
+  <button class="go">Done</button>
+</form></dialog>
+
+<script>
+{
+const $=i=>document.getElementById(i), MAX=90, KEY='pomodoro-patch', C=2*Math.PI;
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>`&#${c.charCodeAt()};`);
+
+/* ---------- the tomatoes ---------- */
+const SHAPE={
+  round:['M100 46C152 34 184 70 184 112C184 158 146 186 100 186C54 186 16 158 16 112C16 70 48 34 100 46Z',46,122],
+  beef:['M100 60C116 42 150 46 162 66C190 72 196 104 187 126C184 158 154 174 136 174C120 184 80 184 64 174C46 174 16 158 13 126C4 104 10 72 38 66C50 46 84 42 100 60Z',58,122],
+  plum:['M100 38C138 36 152 72 152 112C152 160 130 192 100 192C70 192 48 160 48 112C48 72 62 36 100 38Z',38,122],
+  pear:['M100 34C122 34 124 62 130 84C138 104 160 116 160 146C160 176 134 192 100 192C66 192 40 176 40 146C40 116 62 104 70 84C76 62 78 34 100 34Z',36,142],
+  cherry:['M100 54C142 48 166 80 166 118C166 158 138 184 100 184C62 184 34 158 34 118C34 80 58 48 100 54Z',54,124]
+};
+/* id, name, tier 0 to 2, shape, light, dark, mark kind, mark colour, packet, packet text, note */
+const V=[
+ ['money','Moneymaker',0,'round','#ff4b36','#c9200f','','','#ffd9d2','#5c120a','An English greenhouse classic. Shows up and does the job.'],
+ ['roma','Roma',0,'plum','#f03a2c','#b01a10','','','#c8e6b8','#173d1c','Few seeds, thick walls. Born for sauce.'],
+ ['sun','Sungold',0,'cherry','#ffab24','#e97a05','','','#8fdcf0','#0c3f50','Bright orange and sweet as candy.'],
+ ['delight','Gardener’s Delight',0,'cherry','#ff3f45','#bd1424','','','#ffe58a','#4e3500','Long trusses, one bite each. Gone before the kitchen.'],
+ ['jubilee','Golden Jubilee',0,'round','#ffcf3a','#eb9a0a','','','#1f7a4a','#ffffff','Mild and sunny. Looks like four in the afternoon.'],
+ ['zebra','Green Zebra',1,'round','#c3d94a','#7fa524','stripe','#3f7d22','#ffc1d6','#5a1131','Ripe while still green. Trust it.'],
+ ['cherokee','Cherokee Purple',1,'beef','#a8455a','#6d2338','shoulder','#4f5a30','#f6d3a2','#4f2a08','A dusky, smoky heirloom from Tennessee.'],
+ ['pear','Yellow Pear',1,'pear','#ffe04d','#eeb012','','','#3b62c9','#ffffff','Tiny, pear shaped, and very pleased about it.'],
+ ['krim','Black Krim',1,'beef','#7e2f2c','#4a1618','shoulder','#2f3a22','#ffb39c','#551507','Named for Crimea. Dark, salty, rich.'],
+ ['indigo','Indigo Rose',2,'round','#4a2f78','#231544','shoulder','#150c2e','#ff8f6b','#3d0f02','Nearly black where the sun touched it.'],
+ ['pine','Pineapple',2,'beef','#ffb52e','#ec7a12','flame','#e8351f','#0f5e63','#ffffff','Slice it open and it looks like a sunset.'],
+ ['timer','The Kitchen Timer',2,'round','#ff4030','#b8180c','band','#ffffff','#ffcb2e','#3d2600','The tomato shaped timer that gave this whole method its name.']
+].map(a=>({id:a[0],name:a[1],tier:a[2],shape:a[3],c:a[4],d:a[5],mark:a[6],m:a[7],p:a[8],t:a[9],note:a[10]}));
+const BY=Object.fromEntries(V.map(v=>[v.id,v])), TIER=['Everyday','Rare','Legendary'], TCOL=['#ff8a78','#8fdcf0','#ffcb2e'];
+let uid=0;
+/* mood: happy, focus, sleep, none. Colours are CSS variables, so a growing fruit ripens without a redraw. */
+function tomato(v,mood='happy',ghost){
+  const [path,top,fy]=SHAPE[v.shape],k='k'+(++uid),night=/krim|indigo|cherokee/.test(v.id),f=night?'#ffe9d2':'#2b0f0a',ey=fy-6;
+  if(ghost)return `<svg viewBox="0 0 200 200" aria-hidden="true"><path d="${path}" fill="#bcc7bb"/><path d="M100 ${top+4}l-34 -8 24 -6 10 -18 10 18 24 6z" fill="#a3b0a2"/><text x="100" y="${fy+16}" text-anchor="middle" font-size="60" font-weight="800" fill="#fff" font-family="Bowlby One,sans-serif">?</text></svg>`;
+  const mark={
+    stripe:`<g fill="none" stroke="${v.m}" stroke-width="9" stroke-linecap="round"><path d="M84 40C40 70 34 130 60 176M100 40V92M100 160V190M116 40C160 70 166 130 140 176M66 46C20 74 10 110 26 150M134 46C180 74 190 110 174 150"/></g>`,
+    shoulder:`<ellipse cx="100" cy="${top}" rx="92" ry="36" fill="${v.m}" opacity=".75"/>`,
+    flame:`<path d="M100 180C80 150 60 176 44 150C60 150 62 130 50 112C74 130 80 150 100 152C120 150 126 130 150 112C138 130 140 150 156 150C140 176 120 150 100 180Z" fill="${v.m}" opacity=".75"/>`,
+    band:`<path d="M0 146Q100 178 200 146V166Q100 200 0 166Z" fill="#fff"/><path d="M34 158l2 10M56 164l1 10M78 168v10M100 169v12M122 168v10M144 164l-1 10M166 158l-2 10" stroke="#8a1208" stroke-width="4"/>`}[v.mark]||'';
+  const eye=mood=='sleep'?`<path d="M64 ${ey}q10 9 20 0M116 ${ey}q10 9 20 0" fill="none" stroke="${f}" stroke-width="5" stroke-linecap="round"/>`
+    :`<g class="lid"><ellipse cx="75" cy="${ey}" rx="8" ry="${mood=='focus'?7:10}" fill="${f}"/><ellipse cx="125" cy="${ey}" rx="8" ry="${mood=='focus'?7:10}" fill="${f}"/><circle cx="78" cy="${ey-4}" r="3" fill="${night?'#3a1420':'#fff'}"/><circle cx="128" cy="${ey-4}" r="3" fill="${night?'#3a1420':'#fff'}"/></g>${mood=='focus'?`<path d="M62 ${ey-15}l20 4M138 ${ey-15}l-20 4" stroke="${f}" stroke-width="5" stroke-linecap="round"/>`:''}`;
+  const mouth=mood=='happy'?`<path d="M82 ${fy+8}q18 24 36 0z" fill="${f}"/>`:mood=='sleep'?`<ellipse cx="100" cy="${fy+13}" rx="5" ry="6" fill="${f}"/>`:`<path d="M90 ${fy+13}h20" stroke="${f}" stroke-width="5" stroke-linecap="round"/>`;
+  return `<svg viewBox="0 0 200 200" aria-hidden="true" style="--c:${v.c};--d:${v.d}"><clipPath id="${k}"><path d="${path}"/></clipPath>
+<g clip-path="url(#${k})"><rect width="200" height="200" style="fill:var(--d)"/><path d="${path}" transform="translate(-13 -11)" style="fill:var(--c)"/><g style="opacity:var(--o,1)">${mark}</g>
+<ellipse cx="${v.shape=='pear'?84:58}" cy="${v.shape=='pear'?70:84}" rx="${v.shape=='pear'?7:11}" ry="19" fill="#fff" opacity=".6" transform="rotate(32 58 84)"/></g>
+<path d="M100 ${top+6}C84 ${top+22} 66 ${top+24} 50 ${top+16}C66 ${top+10} 74 ${top} 82 ${top-6}C72 ${top-14} 66 ${top-16} 60 ${top-26}C76 ${top-24} 90 ${top-18} 96 ${top-10}L95 ${top-34}h10L104 ${top-10}C112 ${top-20} 126 ${top-26} 142 ${top-24}C136 ${top-14} 128 ${top-8} 118 ${top-5}C126 ${top+2} 136 ${top+10} 152 ${top+14}C134 ${top+24} 114 ${top+20} 100 ${top+6}Z" fill="#2f8f3e"/>
+${mood=='none'?'':`<g>${eye}${mouth}<ellipse cx="58" cy="${fy+8}" rx="9" ry="6" fill="#ff9c8a" opacity=".55"/><ellipse cx="142" cy="${fy+8}" rx="9" ry="6" fill="#ff9c8a" opacity=".55"/></g>`}</svg>`;
+}
+const FLOWER=`<svg viewBox="0 0 200 200" aria-hidden="true"><path d="M100 0V60" stroke="#1f6b33" stroke-width="10"/><g fill="#ffd62e">${[0,72,144,216,288].map(a=>`<path d="M100 100C70 66 84 30 100 18C116 30 130 66 100 100Z" transform="rotate(${a+36} 100 100)"/>`).join('')}</g><circle cx="100" cy="100" r="20" fill="#f29a0c"/></svg>`;
+const MOON=`<svg viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="104" r="80" fill="#e9d9a0"/><circle cx="92" cy="96" r="72" fill="#fff4cf"/><g fill="#ecdca6"><circle cx="58" cy="66" r="12"/><circle cx="132" cy="58" r="8"/><circle cx="140" cy="146" r="13"/><circle cx="62" cy="150" r="7"/></g><g fill="none" stroke="#4a4270" stroke-width="6" stroke-linecap="round"><path d="M58 104q12 10 24 0M106 104q12 10 24 0M84 130q11 9 22 0"/></g></svg>`;
+
+/* ---------- things that move into the garden ---------- */
+const GARDEN=[
+ [3,'sunflowers','--x:9%;--b:8%;--w:11vw;--w1:58px;--w2:130px',`<svg viewBox="0 0 120 200">${[[34,70,1],[84,40,1.15]].map(([x,y,s])=>`<path d="M${x} ${y}V200" stroke="#1f6b33" stroke-width="7"/><path d="M${x} ${y+84}q24-26 34-4q-14 14-34 4" fill="#2f8f3e"/><g transform="translate(${x} ${y}) scale(${s})">${[...Array(12)].map((_,i)=>`<ellipse cy="-24" rx="7" ry="14" fill="${i%2?'#ffb703':'#ffd62e'}" transform="rotate(${i*30})"/>`).join('')}<circle r="16" fill="#6b3a12"/><circle cx="-3" cy="-3" r="11" fill="#8a4f1c"/></g>`).join('')}</svg>`],
+ [8,'a beehive','--x:90%;--b:7%;--w:10vw;--w1:54px;--w2:112px',`<svg viewBox="0 0 120 140"><path d="M24 140V118M96 140V118" stroke="#7a4417" stroke-width="9"/><path d="M60 14C96 16 112 60 108 120H12C8 60 24 16 60 14Z" fill="#e39a16"/><path d="M60 14C88 18 96 60 88 120H12C8 60 24 16 60 14Z" fill="#ffc43a"/><path d="M24 48Q60 60 98 48M14 76Q60 90 107 76M12 102Q60 114 108 102" fill="none" stroke="#c57f0b" stroke-width="5"/><path d="M44 120a15 17 0 0 1 30 0z" fill="#4a2408"/><g><circle cx="106" cy="20" r="6" fill="#4a2408"/><ellipse cx="103" cy="12" rx="5" ry="7" fill="#fff"/><circle cx="12" cy="34" r="6" fill="#4a2408"/><ellipse cx="15" cy="26" rx="5" ry="7" fill="#fff"/></g></svg>`],
+ [15,'a scarecrow','--x:80%;--b:15%;--w:11vw;--w1:48px;--w2:140px',`<svg viewBox="0 0 160 220"><path d="M80 80V220M8 104H152" stroke="#7a4417" stroke-width="9" stroke-linecap="round"/><path d="M26 92H134L128 122H110L114 178H46L50 122H32Z" fill="#2f6fc4"/><path d="M80 92H134L128 122H110L114 178H80Z" fill="#23559b"/><path d="M58 140h18v18H58z" fill="#ffcb2e"/><path d="M10 98l-8-10M10 110l-9 8M150 98l8-10M150 110l9 8" stroke="#ffcb2e" stroke-width="5"/><circle cx="80" cy="62" r="27" fill="#f2cf94"/><path d="M36 48Q80 32 124 48L112 38 96 8 62 12 50 38Z" fill="#8a4f1c"/><circle cx="70" cy="60" r="4"/><circle cx="91" cy="60" r="4"/><path d="M68 74q12 8 24 0" fill="none" stroke="#4a2408" stroke-width="4"/></svg>`],
+ [30,'a greenhouse','--x:21%;--b:16%;--w:16vw;--w1:62px;--w2:200px',`<svg viewBox="0 0 220 170"><path d="M14 170V74L110 12 206 74V170Z" fill="#c9f0ef"/><path d="M110 12 206 74V170H110Z" fill="#a3dedd"/><g fill="#2f8f3e"><circle cx="46" cy="146" r="22"/><circle cx="172" cy="142" r="26"/></g><g fill="#ff4b36"><circle cx="40" cy="140" r="7"/><circle cx="56" cy="152" r="7"/><circle cx="164" cy="136" r="7"/><circle cx="182" cy="150" r="7"/></g><path d="M14 170V74L110 12 206 74V170ZM14 74H206M62 44V170M158 44V170" fill="none" stroke="#fff" stroke-width="7"/><path d="M88 170V98h44v72" fill="#f3fffe" stroke="#fff" stroke-width="7"/></svg>`],
+ [60,'a tomato balloon','--x:84%;--b:60%;--w:10vw;--w1:54px;--w2:120px',`<svg viewBox="0 0 120 170"><path d="M34 100 48 136M86 100 72 136" stroke="#7a4417" stroke-width="3"/><path d="M60 14C96 6 116 34 114 58C112 88 82 104 60 106C38 104 8 88 6 58C4 34 24 6 60 14Z" fill="#c9200f"/><path d="M52 12C80 8 96 34 92 60C88 86 70 100 56 104C34 102 8 86 6 58C4 34 22 8 52 12Z" fill="#ff4b36"/><path d="M60 18l-24 8 12-14 12-10 12 10 12 14z" fill="#2f8f3e"/><path d="M44 134h32l-4 26H48z" fill="#b8742a"/></svg>`]
+];
+
+/* ---------- state ---------- */
+const S={cfg:{min:25,brk:5,long:15,goal:6,sound:true,tick:false,auto:false,at:0},picks:{},run:null,task:'',uid:null};
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}};
+const load=d=>{if(!d||typeof d!='object')return;Object.assign(S.cfg,d.cfg);Object.assign(S.picks,d.picks);if(d.run)S.run=d.run;if(d.task)S.task=d.task;if(d.uid)S.uid=d.uid};
+const list=()=>Object.values(S.picks).filter(p=>!(p.x%2)&&BY[p.v]).sort((a,b)=>a.t-b.t);
+const dk=t=>{const d=new Date(t);return d.getFullYear()*1e4+(d.getMonth()+1)*100+d.getDate()};
+const today=()=>list().filter(p=>dk(p.t)==dk(Date.now()));
+const back=n=>{const d=new Date();d.setHours(12,0,0,0);d.setDate(d.getDate()-n);return d};
+const clamp=(n,a,b)=>Math.min(b,Math.max(a,n));
+const n_=(n,w)=>`${n} ${w}${n==1?'':w.endsWith('o')?'es':'s'}`;
+const st=()=>S.run?S.run.mode:'idle';
+const left=()=>!S.run?S.cfg.min*6e4:S.run.left??Math.max(0,S.run.end-Date.now());
+
+function odds(min=S.cfg.min){
+  if(min<15)return [100,0,0];
+  const n=Math.min(8,today().length),leg=3+n*1.5+(min>=50?5:0),rare=22+n*3;
+  return [100-leg-rare,rare,leg].map(x=>Math.round(x*10)/10);
+}
+function draw_variety(min){
+  const o=odds(min),r=Math.random()*100,tier=r<o[2]?2:r<o[2]+o[1]?1:0,got=new Set(list().map(p=>p.v));
+  const pool=V.filter(v=>v.tier==tier).flatMap(v=>got.has(v.id)?[v]:[v,v,v]);   /* new ones are three times as likely */
+  return pool[Math.floor(Math.random()*pool.length)].id;
+}
+
+/* ---------- sound: the bell is booked on the audio clock, so a background tab still rings on time ---------- */
+let ac,bell;
+function audio(){try{ac??=new (window.AudioContext||window.webkitAudioContext)();if(ac.state=='suspended')ac.resume().catch(()=>{})}catch{}}
+function tone(out,f,at,len,vol,type='sine'){const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.value=f;g.gain.setValueAtTime(0,at);g.gain.linearRampToValueAtTime(vol,at+.008);g.gain.exponentialRampToValueAtTime(.0001,at+len);o.connect(g).connect(out);o.start(at);o.stop(at+len+.05)}
+function unbook(){if(bell){bell.disconnect();bell=null}}
+function book(){
+  unbook();if(!ac||!S.cfg.sound||!S.run?.end||S.run.left!=null||S.run.end<=Date.now())return;
+  bell=ac.createGain();bell.connect(ac.destination);
+  const at=ac.currentTime+(S.run.end-Date.now())/1000;
+  if(S.run.mode=='focus')for(let i=0;i<14;i++)tone(bell,i%2?2093:1760,at+i*.07,.5,.16,'triangle');
+  [523,659,784,1047].forEach((f,i)=>tone(bell,f,at+1.1+i*.16,.9,.2));
+}
+const pop=(...f)=>{if(ac&&S.cfg.sound)f.forEach((x,i)=>tone(ac.destination,x,ac.currentTime+i*.09,.22,.16))};
+
+/* ---------- actions ---------- */
+let asking=false,talk='',talkT;
+const act={
+  plant(){audio();const id=Date.now();S.run={mode:'focus',id,total:S.cfg.min*6e4,end:id+S.cfg.min*6e4,left:null,v:draw_variety(S.cfg.min)};pop(392,523);book();go()},
+  pause(){S.run.left=left();unbook();go()},
+  resume(){audio();S.run.end=Date.now()+S.run.left;S.run.left=null;book();go()},
+  add(){audio();const r=S.run,room=Math.min(5*6e4,MAX*6e4-left());if(room<=0)return;r.total+=room;if(r.left!=null)r.left+=room;else r.end+=room;book();go()},
+  ask(){asking=true;go()},keep(){asking=false;go()},
+  drop(){asking=false;unbook();burst(['#8fbf3f','#5fb457']);S.run=null;speak('Composted. The next one grows back stronger.');go()},
+  pick(){audio();const r=S.run;fly(BY[r.v]);pop(659,880,1175);S.run={mode:'picked',v:r.v,fresh:r.fresh};if(S.cfg.auto)setTimeout(()=>st()=='picked'&&act.rest(),2600);go()},
+  rest(){audio();const m=today().length%4==0&&today().length?S.cfg.long:S.cfg.brk;S.run={mode:'break',total:m*6e4,end:Date.now()+m*6e4,left:null};book();go()},
+  skip(){unbook();S.run=null;go()}
+};
+function finish(){
+  const r=S.run;bell=null;
+  if(r.mode=='break'){S.run=null;speak('Break is over. The soil is ready.');go();return}
+  const before=list(),had=before.some(p=>p.v==r.v),t=r.end;
+  S.picks[r.id]={id:r.id,t,m:Math.round(r.total/6e4),v:r.v,k:S.task.trim().slice(0,80)};
+  S.run={mode:'ripe',v:r.v,fresh:!had};
+  const n=before.length+1,g=GARDEN.find(g=>g[0]==n);
+  go();push();burst([BY[r.v].c,BY[r.v].p,'#ffd62e','#5fb457']);
+  if(g)toast(`Your garden just gained ${g[1]}.`);
+}
+function speak(s){talk=s;clearTimeout(talkT);talkT=setTimeout(()=>{talk='';lines()},5000)}
+function setMin(m){S.cfg.min=clamp(Math.round(m)||25,1,MAX);S.cfg.at=Date.now();go();pushCfg()}
+
+/* ---------- drawing ---------- */
+const hex=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+const mix=(a,b,t)=>{a=hex(a);b=hex(b);return `rgb(${a.map((x,i)=>Math.round(x+(b[i]-x)*t))})`};
+const SKY=[[0,'#ff9f7f','#ffe6ae'],[.2,'#5fc0ec','#dff5ea'],[.55,'#2ea5e4','#c4ecf6'],[.8,'#ff9a4a','#ffe392'],[1,'#e0566a','#ffb873']];
+function sky(p){let i=1;while(SKY[i][0]<p&&i<SKY.length-1)i++;const a=SKY[i-1],b=SKY[i],t=clamp((p-a[0])/(b[0]-a[0]),0,1);return [mix(a[1],b[1],t),mix(a[2],b[2],t)]}
+const pt=(m,r)=>{const a=m/MAX*C;return [Math.sin(a)*r,-Math.cos(a)*r].map(x=>x.toFixed(2))};
+$('ticks').innerHTML=[...Array(MAX)].map((_,i)=>{const five=i%5==0,[a,b]=pt(i,205),[c,d]=pt(i,five?194:199);return `<path d="M${a} ${b}L${c} ${d}" stroke="#163a28" stroke-width="${five?3.5:1.6}"/>`}).join('')+[90,10,20,30,40,50,60,70,80].map(m=>{const [x,y]=pt(m,179);return `<text x="${x}" y="${y}">${m}</text>`}).join('');
+$('stars').innerHTML=[...Array(70)].map((_,i)=>`<circle cx="${i*367%1000}" cy="${i*211%300}" r="${1+i%3*.8}" fill="#fff" opacity="${.5+i%5/10}"/>`).join('');
+
+let shown='',lastSec=-1;
+function tick(){
+  if(S.run?.end&&S.run.left==null&&Date.now()>=S.run.end&&/focus|break/.test(st())){finish();return}
+  const m=st(),ms=left(),timed=m=='focus'||m=='break',sec=m=='ripe'?0:m=='picked'?S.cfg.min*60:Math.ceil(ms/1000);
+  const p=m=='focus'?1-ms/S.run.total:m=='ripe'?1:0, mins=m=='ripe'?0:m=='picked'?S.cfg.min:Math.min(MAX,ms/6e4);
+  /* dial */
+  const e=Math.min(mins,MAX-.02),[x,y]=pt(e,213);
+  $('arc').setAttribute('d',e>.02?`M0 -213A213 213 0 ${e>MAX/2?1:0} 1 ${x} ${y}`:'');
+  $('bug').setAttribute('transform',`rotate(${mins/MAX*360})`);
+  $('bug').setAttribute('aria-valuenow',Math.round(mins));$('bug').setAttribute('aria-valuetext',n_(Math.round(mins),'minute'));
+  /* fruit */
+  const v=S.run?.v?BY[S.run.v]:null;
+  const look=m=='break'?'moon':m=='focus'?(p<.12?'flower':S.run.left!=null?'s'+v.id:'f'+v.id):m=='ripe'||m=='picked'?'h'+v.id:'idle';
+  if(look!=shown){shown=look;$('fruit').innerHTML=look=='moon'?MOON:look=='flower'?FLOWER:look=='idle'?tomato(BY.money,'happy'):tomato(v,{s:'sleep',f:'focus',h:'happy'}[look[0]])}
+  const g=m=='focus'?(p<.12?.4+p*2:.34+.66*(p-.12)/.88):1;$('fruit').style.setProperty('--g',g.toFixed(3));
+  const sv=$('fruit').firstChild;
+  if(m=='focus'&&p>=.12){const r=clamp((p-.55)/.4,0,1);sv.style.setProperty('--c',mix('#a9cf4c',v.c,r));sv.style.setProperty('--d',mix('#6f9c26',v.d,r));sv.style.setProperty('--o',r)}
+  $('fruit').classList.toggle('ripe',m=='ripe');
+  /* sky: one session is one day */
+  const night=m=='break',q=m=='focus'||m=='ripe'?p:.35,[a,b]=night?['#101a52','#5a4a94']:sky(q);
+  $('stage').classList.toggle('night',night);$('stage').classList.toggle('busy',m!='idle');
+  $('sky').style.setProperty('--s1',a);$('sky').style.setProperty('--s2',b);
+  $('orb').style.left=8+q*84+'%';$('orb').style.top=58-Math.sin(q*Math.PI)*40+'%';
+  if(sec!=lastSec){
+    const s=`${String(Math.floor(sec/60)).padStart(2,'0')}:${String(sec%60).padStart(2,'0')}`;
+    $('time').innerHTML=[...s].map(c=>`<i${c==':'?' class="c"':''}>${c}</i>`).join('');$('time').setAttribute('aria-label',s);
+    if(timed&&S.cfg.tick&&ac&&m=='focus'&&S.run.left==null&&lastSec>=0)tone(ac.destination,sec%2?1300:1000,ac.currentTime,.03,.05,'square');
+    lastSec=sec;document.title=timed?`${s} ${m=='break'?'break':'focus'}`:m=='ripe'?'Ripe! Pomodoro patch':'Pomodoro patch';lines();
+  }
+}
+function lines(){
+  const m=st(),n=today().length,p=m=='focus'?1-left()/S.run.total:0,r=S.run;
+  let s=talk;
+  if(!s||m=='ripe'||m=='picked')s={
+    idle:()=>n?n>=S.cfg.goal?'Goal reached. Everything from here is bragging rights.':`${n_(S.cfg.goal-n,'tomato')} to go today. Set the dial and plant another.`:'Drag the ladybird to set your time, then plant.',
+    focus:()=>r.left!=null?'Paused. It’s having a nap until you’re back.':p<.12?'It’s flowering. Let it settle.':p<.35?'Fruit has set. Keep going.':p<.55?'Halfway up the vine and still green.':p<.8?'It’s starting to turn. What’s it going to be?':'Nearly ripe. Stay with it.',
+    ripe:()=>`${r.fresh?'New variety! ':''}You grew ${/^The/.test(BY[r.v].name)?BY[r.v].name:(/^[AEIO]/.test(BY[r.v].name)?'an ':'a ')+BY[r.v].name}.`,
+    picked:()=>`In the crate. ${n==S.cfg.goal?'That’s your goal for today!':`That’s ${n} today.`}`,
+    break:()=>'Stand up. Drink some water. Look at something far away.'}[m]();
+  if($('say').textContent!=s)$('say').textContent=s;
+}
+const btn=(a,t,c='quiet')=>`<button class="${c}" data-a="${a}">${t}</button>`;
+function panel(){
+  const m=st(),idle=m=='idle',r=S.run;
+  $('less').hidden=$('more').hidden=!idle;$('presets').hidden=!idle;
+  $('presets').innerHTML=[15,25,50,90].map(x=>`<button class="chip" data-m="${x}" aria-pressed="${x==S.cfg.min}">${x} min</button>`).join('');
+  $('acts').innerHTML=asking&&m=='focus'?btn('keep','Keep growing','go')+btn('drop','Yes, lose this tomato'):{
+    idle:()=>btn('plant','Plant a tomato','go'),
+    focus:()=>(r.left!=null?btn('resume','Carry on','go'):btn('pause','Pause','go'))+btn('add','Add 5 min')+btn('ask','Give up'),
+    ripe:()=>btn('pick','Pick it','go'),
+    picked:()=>btn('rest',`Take a ${today().length%4==0?S.cfg.long:S.cfg.brk} min break`,'go')+btn('skip','Plant another'),
+    break:()=>btn('skip','Back to the garden','go')+btn('add','Add 5 min')}[m]();
+  $('fruit').setAttribute('aria-label',m=='ripe'?'Pick your tomato':'Poke your tomato');
+}
+let known=null;
+function rest(){
+  const all=list(),td=today().filter(p=>!(st()=='ripe'&&p===all.at(-1))),n=td.length,goal=S.cfg.goal;
+  $('tally').innerHTML=tomato(BY.money,'none')+`<span>${n} of ${goal} today</span>`;
+  /* luck */
+  const o=odds();
+  $('odds').innerHTML=o.map((x,i)=>`<i style="width:${x}%;background:${TCOL[i]}"></i>`).join('');
+  $('oddst').innerHTML=o.map((x,i)=>`<span style="--k:${TCOL[i]}">${TIER[i]} ${x}%</span>`).join('');
+  const nx=GARDEN.find(g=>g[0]>all.length);
+  $('nextup').textContent=(S.cfg.min<15?'Under 15 minutes only grows everyday ones. ':'Every tomato you pick today improves these. ')+(nx?`${n_(nx[0]-all.length,'more tomato')} and your garden gets ${nx[1]}.`:'Your garden is complete.');
+  /* garden */
+  const got=GARDEN.filter(g=>g[0]<=all.length).map(g=>g[1]),key=got.join();
+  if(key!==known){const old=known===null?got:known.split(',');known=key;$('sprites').innerHTML=GARDEN.filter(g=>g[0]<=all.length).map(g=>`<div class="sprite${old.includes(g[1])?'':' new'}" style="${g[2]}">${g[3]}</div>`).join('')}
+  /* crate */
+  $('goalt').textContent=`Goal: ${goal} a day`;
+  $('crate').innerHTML=td.map(p=>`<div title="${esc(BY[p.v].name+(p.k?', '+p.k:''))}">${tomato(BY[p.v])}</div>`).join('')+'<div class="slot"></div>'.repeat(Math.max(0,goal-n));
+  $('slat1').textContent=n?`${n_(n,'tomato')} today`:'Empty for now';
+  $('slat2').textContent=n>=goal?n>goal?`${n-goal} over your goal`:'Full crate. Goal reached.':`${goal-n} more to fill it`;
+  /* numbers */
+  const days={};all.forEach(p=>(days[dk(p.t)]??=[]).push(p));
+  let streak=0;for(let i=days[dk(Date.now())]?0:1;days[dk(back(i))];i++)streak++;
+  const min=all.reduce((s,p)=>s+(+p.m||0),0);
+  $('stats').innerHTML=[[all.length,'picked in total'],[streak,'day streak'],[Math.max(0,...Object.values(days).map(d=>d.length)),'on your best day'],[min<60?min+'m':Math.floor(min/60)+'h '+(min%60?min%60+'m':''),'focused']].map(([b,t])=>`<div><b>${b}</b><span>${t}</span></div>`).join('');
+  const wk=[6,5,4,3,2,1,0].map(back);
+  $('week').innerHTML=wk.map(d=>{const a=days[dk(d)]||[];return `<div>${a.map(p=>`<i style="background:${BY[p.v].c}"></i>`).join('')}<b>${a.length||''}</b></div>`}).join('');
+  $('days').innerHTML=wk.map((d,i)=>`<span>${i==6?'Today':d.toLocaleDateString(undefined,{weekday:'short'})}</span>`).join('');
+  /* packets */
+  const cnt={};all.forEach(p=>cnt[p.v]=(cnt[p.v]||0)+1);const f=Object.keys(cnt).length;
+  $('packh').textContent=f==0?'Twelve tomatoes to find':f==12?'All twelve found':`${f} of 12 found`;
+  $('packs').innerHTML=V.map(v=>cnt[v.id]?`<article class="pack" style="--p:${v.p};--t:${v.t}"><b>×${cnt[v.id]}</b>${tomato(v)}<h3>${v.name}</h3><p>${v.note}</p></article>`:`<article class="pack no">${tomato(v,'',1)}<h3>${TIER[v.tier]}</h3><p>Not grown yet</p></article>`).join('');
+  $('logsec').hidden=!all.length;
+  $('log').innerHTML=all.slice(-10).reverse().map(p=>`<li>${tomato(BY[p.v])}<div><b>${esc(p.k||BY[p.v].name)}</b><small>${esc(+p.m)} min, ${new Date(p.t).toLocaleString(undefined,{weekday:'short',hour:'numeric',minute:'2-digit'})}</small></div><button class="plain" data-x="${esc(p.id)}">Remove</button></li>`).join('');
+}
+function go(){save();view()}
+function view(){panel();rest();lastSec=-1;tick();lines()}
+
+/* ---------- flourishes ---------- */
+function burst(cols){
+  if(calm||document.hidden)return;
+  for(let i=0;i<34;i++){const b=document.createElement('div');b.className='bit';b.style.background=cols[i%cols.length];$('dial').append(b);
+    const a=Math.random()*C,r=130+Math.random()*190,x=Math.cos(a)*r,y=Math.sin(a)*r;
+    b.animate([{transform:'translate(-50%,-50%) scale(.3)'},{transform:`translate(${x}px,${y-70}px) rotate(${r}deg)`,opacity:1,offset:.5},{transform:`translate(${x*1.2}px,${y+190}px) rotate(${r*3}deg)`,opacity:0}],{duration:1500+Math.random()*900,easing:'cubic-bezier(.2,.8,.5,1)'}).onfinish=()=>b.remove()}
+}
+function fly(v){
+  if(calm)return;
+  const a=$('fruit').getBoundingClientRect(),b=$('tally').getBoundingClientRect(),d=document.createElement('div');
+  d.className='fly';d.innerHTML=tomato(v);d.style.cssText=`left:${a.left}px;top:${a.top}px;width:${a.width}px;height:${a.height}px`;document.body.append(d);
+  const x=b.left+18-a.left-a.width/2,y=b.top+b.height/2-a.top-a.height/2;
+  d.animate([{transform:'none'},{transform:`translate(${x*.3}px,40px) scale(.9) rotate(-20deg)`,offset:.35},{transform:`translate(${x}px,${y}px) scale(.1) rotate(300deg)`}],{duration:850,easing:'ease-in-out'}).onfinish=()=>{d.remove();$('tally').classList.remove('bump');void $('tally').offsetWidth;$('tally').classList.add('bump')};
+}
+let toastT;
+function toast(t,label,fn){$('toast').textContent=t;const s=$('toast');s.style.paddingRight=label?'':'18px';if(label){const b=document.createElement('button');b.textContent=label;b.onclick=()=>{fn();s.hidden=true};s.append(b)}s.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>s.hidden=true,6000)}
+
+/* ---------- saving to the account when the page is hosted; localStorage always ---------- */
+let col=null,remote={},synced=false,busy=false,again=false;
+const shard=p=>'m'+new Date(p.t).toISOString().slice(0,7);
+async function push(){
+  if(!col||!synced)return;if(busy){again=true;return}busy=true;
+  try{do{again=false;const by={};for(const p of Object.values(S.picks))(by[shard(p)]??={})[p.id]=p;
+    for(const k in by){const now=remote[k]||{};if(Object.values(by[k]).some(p=>!now[p.id]||(p.x||0)>(now[p.id].x||0))){const next={...now,...by[k]};await col.doc(k).set({picks:next});remote[k]=next}}
+  }while(again)}catch(e){console.warn('Could not save to your account yet',e)}busy=false;
+}
+function pushCfg(){save();clearTimeout(pushCfg.t);pushCfg.t=setTimeout(()=>{if(col&&synced)col.doc('cfg').set({...S.cfg}).catch(()=>{})},900)}
+async function connect(){
+  const [db,user]=await Promise.all([claude.use('db'),claude.use('user')]);const id=await user?.id();if(!db||!id)return;
+  if(S.uid&&S.uid!==id){S.picks={};S.cfg.at=0}
+  S.uid=id;save();col=db.collection('data/users/'+id);
+  col.onSnapshot(sn=>{
+    sn.docs.forEach(d=>{const x=d.data();
+      if(d.id=='cfg'){if((x.at||0)>(S.cfg.at||0))Object.assign(S.cfg,x);return}
+      remote[d.id]={...x.picks};for(const k in x.picks){const p=x.picks[k],mine=S.picks[k];if(!mine||(p.x||0)>(mine.x||0))S.picks[k]={...p}}});
+    if(!sn.metadata?.fromCache)synced=true;go();push();
+  },e=>console.warn('Saving on this device only',e));
+}
+
+/* ---------- input ---------- */
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.a){const name=b.dataset.a;act[name]();const f=$('acts').querySelector('button');if(document.activeElement===document.body)f?.focus({preventScroll:true})}
+  else if(b.dataset.m)setMin(+b.dataset.m);
+  else if(b.dataset.x){const p=S.picks[b.dataset.x];if(!p)return;/* x counts flips: odd is removed, even is restored, and the higher count wins when devices merge */
+    const flip=()=>{p.x=(p.x||0)+1;S.picks[p.id]=p;go();push()};flip();toast('Tomato removed.','Undo',flip)}
+});
+$('less').onclick=()=>setMin(S.cfg.min>5?Math.ceil(S.cfg.min/5)*5-5:S.cfg.min-1);
+$('more').onclick=()=>setMin(S.cfg.min>=5?Math.floor(S.cfg.min/5)*5+5:S.cfg.min+1);
+const goal=d=>{S.cfg.goal=clamp(S.cfg.goal+d,1,20);S.cfg.at=Date.now();go();pushCfg()};
+$('gless').onclick=()=>goal(-1);$('gmore').onclick=()=>goal(1);
+const POKE=['Eyes on your work, not on me.','I’m growing as fast as I can.','That tickles. Back to it.','Watched tomatoes never ripen.'];
+$('fruit').onclick=()=>{const m=st();audio();if(m=='ripe')return act.pick();
+  $('fruit').classList.remove('poke');void $('fruit').offsetWidth;$('fruit').classList.add('poke');pop(300+Math.random()*200);
+  speak(m=='focus'?POKE[Math.floor(Math.random()*POKE.length)]:m=='break'?'Shh. Resting is part of it.':'Ready when you are.');lines()};
+$('fruit').addEventListener('animationend',()=>$('fruit').classList.remove('poke'));
+let drag=false;
+const at=e=>{const r=$('ring').getBoundingClientRect();let a=Math.atan2(e.clientX-r.left-r.width/2,-(e.clientY-r.top-r.height/2));if(a<0)a+=C;return a/C*MAX};
+$('ring').addEventListener('pointerdown',e=>{if(st()!='idle')return;drag=true;$('ring').setPointerCapture(e.pointerId);const m=at(e);if(!e.target.closest('#bug'))setMin(Math.max(1,m));e.preventDefault()});
+$('ring').addEventListener('pointermove',e=>{if(!drag)return;let m=at(e);const c=S.cfg.min;if(c>MAX*.7&&m<MAX*.3)m=MAX;else if(c<MAX*.3&&m>MAX*.7)m=1;m=clamp(Math.round(m),1,MAX);if(m!=c)setMin(m)});
+for(const x of ['pointerup','pointercancel'])$('ring').addEventListener(x,()=>drag=false);
+$('bug').addEventListener('keydown',e=>{const d={ArrowRight:1,ArrowUp:1,ArrowLeft:-1,ArrowDown:-1,PageUp:5,PageDown:-5}[e.key];if(!d||st()!='idle')return;e.preventDefault();setMin(S.cfg.min+d)});
+addEventListener('keydown',e=>{if(e.key!=' '||e.target.closest('button,input,dialog')||e.repeat)return;e.preventDefault();$('acts').querySelector('button')?.click()});
+$('task').oninput=()=>{S.task=$('task').value;save()};
+$('gear').onclick=()=>{for(const k of ['min','brk','long','goal'])$('c'+k).value=S.cfg[k];for(const k of ['sound','tick','auto'])$('c'+k).checked=S.cfg[k];$('set').showModal()};
+$('set').addEventListener('close',()=>{for(const [k,hi] of [['min',90],['brk',60],['long',90],['goal',20]])S.cfg[k]=clamp(Math.round(+$('c'+k).value)||S.cfg[k],1,hi);for(const k of ['sound','tick','auto'])S.cfg[k]=$('c'+k).checked;S.cfg.at=Date.now();audio();book();go();pushCfg()});
+document.addEventListener('pointerdown',()=>{if(!ac&&S.run?.end){audio();book()}});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){rest();tick()}});
+
+addEventListener('storage',e=>{if(e.key!=KEY||!e.newValue)return;try{const d=JSON.parse(e.newValue);load(d);S.run=d.run;unbook();view()}catch{}});   /* another tab */
+function start(d){
+  try{load(JSON.parse(localStorage.getItem(KEY)))}catch{}
+  load(d?.S);$('task').value=S.task;go();setInterval(tick,250);
+  if(window.claude?.use)connect().catch(()=>{});
+}
+const hot=window.claude?.hot;hot?.snapshot?.(()=>({S}));
+hot?.ready?hot.ready(start):start(hot?.data??{});
+}
+</script>
+</body>
+</html>
